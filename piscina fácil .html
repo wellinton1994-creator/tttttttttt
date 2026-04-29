@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<title>Piscina Fácil</title>
+
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: #0ea5e9;
+  color: #fff;
+  text-align: center;
+}
+.container {
+  background: #0284c7;
+  padding: 20px;
+  border-radius: 15px;
+  width: 90%;
+  max-width: 400px;
+  margin: 30px auto;
+}
+input, select {
+  width: 90%;
+  padding: 10px;
+  margin: 8px 0;
+  border-radius: 10px;
+  border: none;
+}
+button {
+  background: #22c55e;
+  color: white;
+  padding: 12px;
+  border: none;
+  border-radius: 10px;
+  width: 95%;
+  font-size: 16px;
+  margin-top: 5px;
+}
+.resultado {
+  margin-top: 15px;
+  font-size: 18px;
+  font-weight: bold;
+}
+.historico {
+  margin-top: 20px;
+  background: rgba(255,255,255,0.1);
+  padding: 10px;
+  border-radius: 10px;
+  max-height: 200px;
+  overflow-y: auto;
+  text-align: left;
+}
+.itemHist {
+  border-bottom: 1px solid rgba(255,255,255,0.2);
+  padding: 8px;
+}
+.btnRemover {
+  background: #f97316;
+  width: 100%;
+}
+.btnLimpar {
+  background: #ef4444;
+}
+</style>
+
+</head>
+
+<body>
+
+<div class="container">
+  <h2>Piscina Fácil</h2>
+
+  <select id="produto" onchange="ajustarCampos()"></select>
+
+  <input type="number" id="volume" placeholder="Volume (litros)">
+
+  <div id="campoNivel">
+    <input type="number" id="nivel" placeholder="Nível (ppm)">
+  </div>
+
+  <div id="campoML" style="display:none;">
+    <input type="number" id="mlMin" placeholder="ML mínimo">
+    <input type="number" id="mlMax" placeholder="ML máximo">
+  </div>
+
+  <button onclick="calcular()">Calcular</button>
+
+  <div class="resultado" id="resultado"></div>
+
+  <!-- NOVO PRODUTO -->
+  <h3>Novo Produto</h3>
+  <input id="nomeProd" placeholder="Nome">
+  <select id="tipoProd">
+    <option value="nivel">Por nível</option>
+    <option value="ml">Por ML</option>
+  </select>
+  <input id="fatorProd" type="number" placeholder="Fator (ex: 1.5)">
+  <button onclick="adicionarProduto()">Adicionar</button>
+
+  <!-- LISTA -->
+  <h3>Produtos</h3>
+  <div id="listaProdutos" class="historico"></div>
+
+  <!-- HISTÓRICO -->
+  <h3>Histórico</h3>
+  <div id="historicoLista" class="historico"></div>
+  <button class="btnLimpar" onclick="limparHistorico()">Limpar Histórico</button>
+
+</div>
+
+<script>
+
+// PRODUTOS
+let produtos = JSON.parse(localStorage.getItem("produtos")) || {
+  cloro: { nome: "Cloro", tipo: "nivel", fator: 1.5 },
+  alcalinidade: { nome: "Alcalinidade", tipo: "nivel", fator: 1.7 },
+  ph: { nome: "pH", tipo: "nivel", fator: 10 },
+  algicida: { nome: "Algicida", tipo: "ml" },
+  clarificante: { nome: "Clarificante", tipo: "ml" }
+};
+
+// SELECT
+function carregarProdutos() {
+  let select = document.getElementById("produto");
+  select.innerHTML = '<option value="">Selecionar Produto</option>';
+
+  for (let key in produtos) {
+    let opt = document.createElement("option");
+    opt.value = key;
+    opt.textContent = produtos[key].nome;
+    select.appendChild(opt);
+  }
+}
+
+// CAMPOS
+function ajustarCampos() {
+  let p = produtos[document.getElementById("produto").value];
+
+  document.getElementById("campoNivel").style.display = "none";
+  document.getElementById("campoML").style.display = "none";
+
+  if (!p) return;
+
+  if (p.tipo === "nivel") document.getElementById("campoNivel").style.display = "block";
+  if (p.tipo === "ml") document.getElementById("campoML").style.display = "block";
+}
+
+// CALCULAR
+function calcular() {
+  let key = document.getElementById("produto").value;
+  let p = produtos[key];
+
+  let volume = parseFloat(document.getElementById("volume").value);
+  let nivel = parseFloat(document.getElementById("nivel").value);
+
+  let resultado = "";
+
+  if (!p) resultado = "Selecione um produto.";
+  else if (!volume) resultado = "Informe o volume.";
+  else {
+
+    if (p.tipo === "nivel") {
+      resultado = (p.fator * (volume/1000) * nivel).toFixed(2) + " g de " + p.nome;
+    }
+
+    if (p.tipo === "ml") {
+      let min = parseFloat(document.getElementById("mlMin").value);
+      let max = parseFloat(document.getElementById("mlMax").value);
+
+      if (!min || !max) {
+        resultado = "Informe ML.";
+      } else {
+        resultado = ((volume/1000)*min).toFixed(2) + " a " +
+                    ((volume/1000)*max).toFixed(2) + " ml de " + p.nome;
+      }
+    }
+  }
+
+  document.getElementById("resultado").innerText = resultado;
+
+  if (p && resultado) salvarHistorico(p.nome, resultado);
+}
+
+// ADD PRODUTO
+function adicionarProduto() {
+  let nome = document.getElementById("nomeProd").value;
+  let tipo = document.getElementById("tipoProd").value;
+  let fator = parseFloat(document.getElementById("fatorProd").value);
+
+  if (!nome) return alert("Digite o nome");
+
+  let key = nome.toLowerCase().replace(/\s+/g,"");
+
+  produtos[key] = { nome, tipo };
+
+  if (tipo === "nivel") {
+    if (!fator) return alert("Informe o fator");
+    produtos[key].fator = fator;
+  }
+
+  localStorage.setItem("produtos", JSON.stringify(produtos));
+
+  carregarProdutos();
+  mostrarProdutos();
+}
+
+// LISTA PRODUTOS
+function mostrarProdutos() {
+  let lista = document.getElementById("listaProdutos");
+  lista.innerHTML = "";
+
+  for (let key in produtos) {
+    let p = produtos[key];
+
+    let div = document.createElement("div");
+    div.className = "itemHist";
+
+    div.innerHTML = `
+      <strong>${p.nome}</strong><br>
+      Tipo: ${p.tipo}
+      ${p.fator ? "<br>Fator: "+p.fator : ""}
+      <br>
+      <button onclick="editarProduto('${key}')">Editar</button>
+      <button onclick="excluirProduto('${key}')" style="background:#ef4444;">Excluir</button>
+    `;
+
+    lista.appendChild(div);
+  }
+}
+
+// EDITAR
+function editarProduto(key) {
+  let p = produtos[key];
+
+  let nome = prompt("Nome:", p.nome);
+  if (!nome) return;
+
+  let tipo = prompt("Tipo (nivel/ml):", p.tipo);
+  if (!tipo) return;
+
+  produtos[key] = { nome, tipo };
+
+  if (tipo === "nivel") {
+    let fator = prompt("Fator:", p.fator || 1);
+    produtos[key].fator = parseFloat(fator);
+  }
+
+  localStorage.setItem("produtos", JSON.stringify(produtos));
+
+  carregarProdutos();
+  mostrarProdutos();
+}
+
+// EXCLUIR
+function excluirProduto(key) {
+  if (!confirm("Excluir?")) return;
+
+  delete produtos[key];
+
+  localStorage.setItem("produtos", JSON.stringify(produtos));
+
+  carregarProdutos();
+  mostrarProdutos();
+}
+
+// HISTÓRICO
+function salvarHistorico(produto, resultado) {
+  let h = JSON.parse(localStorage.getItem("historico")) || [];
+  h.unshift({ produto, resultado, data: new Date().toLocaleString() });
+  localStorage.setItem("historico", JSON.stringify(h));
+  carregarHistorico();
+}
+
+function carregarHistorico() {
+  let lista = document.getElementById("historicoLista");
+  let h = JSON.parse(localStorage.getItem("historico")) || [];
+
+  lista.innerHTML = "";
+
+  h.forEach((item,i)=>{
+    let div = document.createElement("div");
+    div.className="itemHist";
+    div.innerHTML=`
+      <strong>${item.produto}</strong><br>
+      ${item.resultado}<br>
+      <small>${item.data}</small><br>
+      <button class="btnRemover" onclick="removerItem(${i})">Remover</button>
+    `;
+    lista.appendChild(div);
+  });
+}
+
+function removerItem(i){
+  let h = JSON.parse(localStorage.getItem("historico"))||[];
+  h.splice(i,1);
+  localStorage.setItem("historico", JSON.stringify(h));
+  carregarHistorico();
+}
+
+function limparHistorico(){
+  if(confirm("Limpar histórico?")){
+    localStorage.removeItem("historico");
+    carregarHistorico();
+  }
+}
+
+// INIT
+carregarProdutos();
+mostrarProdutos();
+carregarHistorico();
+
+</script>
+
+</body>
+</html>
